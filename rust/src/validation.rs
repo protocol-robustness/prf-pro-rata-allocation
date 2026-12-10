@@ -45,6 +45,7 @@ pub struct Committed {
 pub struct AssertionResult {
     pub id: &'static str,
     pub result: bool,
+    pub reason: Option<&'static str>,
 }
 
 impl AssertionResult {
@@ -64,7 +65,7 @@ impl AssertionResult {
             "allocation.assertion/randomness-selection-valid" => "randomness-selection-invalid",
             "allocation.assertion/selected-outcome-membership" => "selected-outcome-mismatch",
             "allocation.assertion/result-root-valid" => "result-root-mismatch",
-            "allocation.assertion/result-capacity-reconciles" => "result-capacity-mismatch",
+            "allocation.assertion/result-capacity-reconciles" => self.reason.unwrap_or("result-capacity-mismatch"),
             _ => "assertion-failed",
         }
     }
@@ -187,64 +188,87 @@ pub fn run_assertions(
 ) -> Vec<AssertionResult> {
     let selection_ok = !ctx.outcomes.is_empty() && !selection.selected_index.is_negative();
     let membership_ok = selected_outcome_membership(ctx, committed, selection);
-    let capacity_reconcile_ok = total_allocated == &ctx.capacity && residual.is_zero();
+    let result_root_ok = root_eq(&roots.result_root, &committed.result_root);
+    let capacity_matches = total_allocated == &ctx.capacity && residual.is_zero();
+    let capacity_reconcile_ok = result_root_ok && capacity_matches;
+    let capacity_reconcile_reason = if !result_root_ok {
+        Some("result-root-mismatch")
+    } else if !capacity_matches {
+        Some("result-capacity-mismatch")
+    } else {
+        None
+    };
 
     vec![
         AssertionResult {
             id: ASSERTION_IDS[0],
             result: root_eq(&roots.claim_root, &committed.claimant_set_root),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[1],
             result: root_eq(&roots.outcome_root, &committed.outcome_set_root),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[2],
             result: root_eq(&roots.rates_root, &committed.proposed_rates_root),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[3],
             result: rates_canonical_exact(&ctx.rates),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[4],
             result: rates_sum_to_one(&ctx.rates),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[5],
             result: outcomes_eligible_only(ctx),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[6],
             result: outcomes_no_duplicate_claims(ctx),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[7],
             result: outcomes_all_or_nothing(ctx),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[8],
             result: outcomes_exact_capacity(ctx),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[9],
             result: proportional_proposed(ctx),
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[10],
             result: selection_ok,
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[11],
             result: membership_ok,
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[12],
-            result: root_eq(&roots.result_root, &committed.result_root),
+            result: result_root_ok,
+            reason: None,
         },
         AssertionResult {
             id: ASSERTION_IDS[13],
             result: capacity_reconcile_ok,
+            reason: capacity_reconcile_reason,
         },
     ]
 }
